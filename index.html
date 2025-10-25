@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Einbürgerungstest: Zwei Wahrheiten & Eine Lüge</title>
+  <meta name="description" content="Lernspiel für den Einbürgerungstest: Zwei Wahrheiten und eine Lüge – offline-fähig, schlank, ohne Build." />
+  <style>
+    :root{
+      --bg:#0f172a; /* slate-900 */
+      --card:#111827; /* gray-900 */
+      --muted:#94a3b8; /* slate-400 */
+      --text:#e5e7eb; /* gray-200 */
+      --accent:#38bdf8; /* sky-400 */
+      --ok:#22c55e; /* green-500 */
+      --bad:#ef4444; /* red-500 */
+      --focus:#fbbf24; /* amber-400 */
+    }
+    html,body{height:100%}
+    body{margin:0;background:linear-gradient(180deg,#0b1226, var(--bg));color:var(--text);font:16px/1.5 system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, Noto Sans, Helvetica, Arial, "Apple Color Emoji","Segoe UI Emoji"}
+    .wrap{max-width:920px;margin:0 auto;padding:24px}
+    header{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+    h1{font-size:clamp(18px,2.4vw,28px);margin:0;font-weight:700}
+    .sub{color:var(--muted);font-size:0.95rem}
+    .controls{display:flex;gap:8px;flex-wrap:wrap}
+    select,button{background:var(--card);color:var(--text);border:1px solid #1f2937;border-radius:10px;padding:10px 12px;font-weight:600}
+    button{cursor:pointer}
+    button:focus, select:focus{outline:2px solid var(--focus);outline-offset:2px}
+    button.primary{background:var(--accent);color:#06121a;border-color:transparent}
+    button.ghost{background:transparent;border-color:#334155}
+    .grid{display:grid;grid-template-columns:1fr;gap:14px;margin-top:18px}
+    .card{background:rgba(17,24,39,.8);border:1px solid #1f2937;border-radius:16px;padding:18px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+    .meta{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px;color:var(--muted);font-size:0.92rem}
+    .tag{border:1px solid #334155;border-radius:999px;padding:4px 10px}
+    .list{display:grid;gap:10px;margin:10px 0}
+    .opt{display:flex;gap:10px;align-items:flex-start;background:#0b1220;border:1px solid #1f2937;border-radius:12px;padding:12px;cursor:pointer}
+    .opt[aria-pressed="true"]{outline:2px solid var(--focus)}
+    .opt[data-revealed="true"][data-correct="true"]{border-color:var(--ok);box-shadow:0 0 0 2px inset var(--ok)}
+    .opt[data-revealed="true"][data-correct="false"]{border-color:var(--bad);box-shadow:0 0 0 2px inset var(--bad)}
+    .k{font-weight:800;min-width:1.2em;text-align:center;opacity:.8}
+    .foot{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:8px}
+    .score{font-weight:700}
+    .muted{color:var(--muted)}
+    .small{font-size:.9rem}
+    .row{display:flex;gap:8px;flex-wrap:wrap}
+    .hint{font-size:.9rem;color:var(--muted)}
+    .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+    @media (min-width:720px){.grid{grid-template-columns:1fr 1fr}}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>Einbürgerungstest – Zwei Wahrheiten & Eine Lüge</h1>
+        <div class="sub">Spielt euch fit für den Test. Offline, simpel, ohne Build. 🇩🇪</div>
+      </div>
+      <div class="controls" role="group" aria-label="Steuerung">
+        <label class="sr-only" for="category">Kategorie</label>
+        <select id="category" title="Kategorie wählen">
+          <option value="all">Alle Kategorien</option>
+        </select>
+        <button id="shuffle" class="ghost" title="Reihenfolge mischen">🔀 Mischen</button>
+        <button id="resetScore" class="ghost" title="Punkte zurücksetzen">↩︎ Punkte</button>
+      </div>
+    </header>
+
+    <div id="cards" class="grid" aria-live="polite"></div>
+
+    <div class="hint">Tipp: Tippt / klickt eine Aussage an, um sie als Lüge zu markieren. „Auflösen“ zeigt die richtige Lösung. Punkte gibt’s für richtige Treffer.</div>
+  </div>
+
+  <script>
+    // Daten: 2 Wahrheiten, 1 Lüge (index der Lüge in lieIndex)
+    /** @type {{cat:string, items:string[], lieIndex:number}[]} */
+    const DATA = [
+      {cat:"Politik & Regierung", items:[
+        "Der Bundestag wird alle vier Jahre gewählt.",
+        "Der Bundeskanzler wird vom Bundesrat gewählt.",
+        "Der Bundespräsident unterschreibt neue Gesetze."], lieIndex:1},
+      {cat:"Geschichte", items:[
+        "Die Berliner Mauer fiel im Jahr 1989.",
+        "Die Bundesrepublik Deutschland wurde 1949 gegründet.",
+        "Der Erste Weltkrieg endete 1947."], lieIndex:2},
+      {cat:"Bundesländer & Geografie", items:[
+        "Bayern ist das flächenmäßig größte Bundesland.",
+        "Berlin ist sowohl Stadt als auch Bundesland.",
+        "Frankfurt ist die Hauptstadt von Hessen."], lieIndex:2},
+      {cat:"Rechte & Pflichten", items:[
+        "In Deutschland besteht Schulpflicht.",
+        "Jede Person darf ab 16 Jahren den Bundestag wählen.",
+        "Männer und Frauen sind vor dem Gesetz gleichberechtigt."], lieIndex:1},
+      {cat:"Wirtschaft & Arbeit", items:[
+        "In Deutschland gibt es einen gesetzlichen Mindestlohn.",
+        "Die Währung in Deutschland ist der Euro.",
+        "Die Deutsche Bundesbank hat ihren Hauptsitz in München."], lieIndex:2},
+      {cat:"Gesellschaft & Alltag", items:[
+        "Alle Menschen dürfen ihre Religion frei wählen.",
+        "Es ist üblich, Polizist*innen im Dienst zu duzen.",
+        "Es gibt Feiertage, die nur in einzelnen Bundesländern gelten."], lieIndex:1},
+      {cat:"Leben in Deutschland", items:[
+        "Jede Person hat das Recht auf freie Meinungsäußerung.",
+        "Für einen Mietvertrag braucht man oft eine Meldebescheinigung.",
+        "Mülltrennung ist gesetzlich verboten."], lieIndex:2},
+      {cat:"Wahlen & Demokratie", items:[
+        "In Deutschland gibt es mehrere politische Parteien.",
+        "Bundestagswahlen sind geheim.",
+        "Der Bundespräsident darf während der Amtszeit aktives Parteimitglied bleiben."], lieIndex:2},
+        {cat:"Bildung & Kultur", items:[
+        "Die meisten Kinder beginnen mit sechs Jahren die Schule.",
+        "Das Abitur ist der höchste schulische Abschluss.",
+        "Das duale System bedeutet, dass man nur an der Universität lernt."], lieIndex:2},
+        {cat:"Recht & Sicherheit", items:[
+        "Ladendiebstahl ist eine Straftat.",
+        "Die Polizei ist in allen Bundesländern identisch organisiert.",
+        "Vor Gericht hat man das Recht auf anwaltlichen Beistand."], lieIndex:1},
+    ];
+
+    // util
+    const byId = id => document.getElementById(id);
+    const shuffleArr = (a) => { const b = [...a]; for(let i=b.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1)); [b[i],b[j]]=[b[j],b[i]];} return b; };
+
+    // State
+    let order = DATA.map((_,i)=>i);
+    let selected = {}; // key: cardIndex -> selected option 0..2
+    let revealed = {}; // key: cardIndex -> boolean
+    let score = Number(localStorage.getItem('zz_score')||0);
+
+    // Build category filter
+    const cats = Array.from(new Set(DATA.map(d=>d.cat)));
+    const sel = byId('category');
+    cats.forEach(c=>{ const o=document.createElement('option'); o.value=c; o.textContent=c; sel.appendChild(o); });
+
+    function saveScore(){ localStorage.setItem('zz_score', String(score)); }
+
+    function render(){
+      const wrapper = byId('cards');
+      wrapper.innerHTML = '';
+
+      const cat = sel.value;
+      const filteredIdx = order.filter(i => cat==='all' || DATA[i].cat===cat);
+
+      // Build two columns of cards for current filter
+      filteredIdx.forEach( (dataIdx, cardIdx) => {
+        const d = DATA[dataIdx];
+        const card = document.createElement('section');
+        card.className = 'card';
+        card.setAttribute('aria-label', 'Fragerunde');
+
+        const meta = document.createElement('div');
+        meta.className = 'meta';
+        meta.innerHTML = `<span class="tag">${d.cat}</span>`+
+          `<span class="muted small">Frage ${cardIdx+1} von ${filteredIdx.length}</span>`;
+        card.appendChild(meta);
+
+        const list = document.createElement('div');
+        list.className = 'list';
+
+        d.items.forEach((text, idx) => {
+          const opt = document.createElement('button');
+          opt.className = 'opt';
+          opt.role = 'button';
+          opt.setAttribute('aria-pressed', selected[dataIdx]===idx ? 'true' : 'false');
+          const isRevealed = !!revealed[dataIdx];
+          const isCorrect = idx === d.lieIndex;
+          opt.dataset.revealed = isRevealed ? 'true' : 'false';
+          opt.dataset.correct = isRevealed ? String(isCorrect) : '';
+          opt.disabled = isRevealed; // nach Auflösung nicht mehr klickbar
+
+          opt.addEventListener('click', () => {
+            selected[dataIdx] = idx;
+            render();
+          });
+
+          opt.innerHTML = `<span class="k">${idx+1}.</span><span>${text}</span>`;
+          list.appendChild(opt);
+        });
+
+        card.appendChild(list);
+
+        const foot = document.createElement('div');
+        foot.className = 'foot';
+
+        const lsel = selected[dataIdx];
+        const status = document.createElement('div');
+        status.className = 'muted small';
+        if(revealed[dataIdx]){
+          const ok = lsel === d.lieIndex;
+          status.innerHTML = ok ? '✅ Richtig: Das war die Lüge.' : '❌ Falsch: Die Lüge ist markiert.';
+        } else if(typeof lsel === 'number'){
+          status.textContent = `Ausgewählt: ${lsel+1}`;
+        } else {
+          status.textContent = 'Wähle die Lüge.';
+        }
+
+        const row = document.createElement('div');
+        row.className = 'row';
+        const solve = document.createElement('button');
+        solve.textContent = 'Auflösen';
+        solve.className = 'primary';
+        solve.disabled = revealed[dataIdx] || typeof lsel !== 'number';
+        solve.addEventListener('click', () => {
+          if(revealed[dataIdx]) return;
+          revealed[dataIdx] = true;
+          if(lsel === d.lieIndex) { score++; saveScore(); }
+          render();
+        });
+
+        const next = document.createElement('button');
+        next.textContent = 'Nächste Runde';
+        next.className = 'ghost';
+        next.addEventListener('click', () => {
+          // einfache Navigation: rotiere die Reihenfolge
+          order.push(order.shift());
+          render();
+        });
+
+        const scoreEl = document.createElement('div');
+        scoreEl.className = 'score';
+        scoreEl.textContent = `Punkte: ${score}`;
+
+        foot.append(status, row, scoreEl);
+        row.append(solve, next);
+        card.appendChild(foot);
+        wrapper.appendChild(card);
+      });
+    }
+
+    // Events
+    byId('shuffle').addEventListener('click', () => { order = shuffleArr(order); render(); });
+    byId('resetScore').addEventListener('click', () => { score = 0; saveScore(); render(); });
+    sel.addEventListener('change', render);
+
+    // First render
+    order = shuffleArr(order);
+    render();
+  </script>
+</body>
+</html>
